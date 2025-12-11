@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Livestock Monitor — Polished Dashboard</title>
+
+<!-- Fonts & Libraries -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+  :root{
+    --bg:#e9f7ff;
+    --card:#ffffff;
+    --accent:#56b0f0;
+    --muted:#6b7280;
+    --green:#16a34a;
+    --orange:#f59e0b;
+    --red:#ef4444;
+    --glass: rgba(255,255,255,0.85);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:"Poppins",system-ui,Arial;
+    background: linear-gradient(180deg,var(--bg),#d7eefc 60%);
+    color:#0f1724;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app {
+    display:grid;
+    grid-template-columns: 260px 1fr;
+    gap:20px;
+    min-height:100vh;
+    padding:20px;
+  }
+  .sidebar {
+    background:var(--card);
+    border-radius:14px;
+    padding:18px;
+    box-shadow:0 8px 30px rgba(15,23,36,0.06);
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .brand {display:flex;align-items:center;gap:12px}
+  .logo {width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#56b0f0,#75d0ff);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;}
+  .nav {margin-top:6px;display:flex;flex-direction:column;gap:8px}
+  .nav button {background:transparent;border:0;padding:10px;border-radius:10px;text-align:left;color:var(--muted);display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer}
+  .nav button.active{background:linear-gradient(90deg, rgba(86,176,240,0.12), rgba(117,208,255,0.06)); color:var(--accent)}
+  .nav button:hover{background:rgba(0,0,0,0.03)}
+
+  .main {display:flex;flex-direction:column;gap:20px}
+  .topbar {display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .search-upload {display:flex;gap:12px;align-items:center}
+  .upload-btn{background:linear-gradient(90deg,#7ad1ff,#56b0f0);color:white;padding:10px 14px;border-radius:10px;border:0;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  .upload-input{display:none}
+  .small-btn{background:transparent;border:1px solid rgba(15,23,36,0.06);padding:8px 12px;border-radius:10px;cursor:pointer}
+
+  .stats {display:grid;grid-template-columns: repeat(4,1fr);gap:14px}
+  .card {background:var(--card);border-radius:12px;padding:16px;box-shadow:0 8px 20px rgba(15,23,36,0.06)}
+  .stat-title{font-size:13px;color:var(--muted);margin:0}
+  .stat-value{font-size:26px;font-weight:700;margin-top:8px}
+  .muted{color:var(--muted);font-size:13px}
+
+  .layout-2col {display:grid;grid-template-columns:420px 1fr;gap:16px;align-items:start}
+  .panel-left .tabs{display:flex;gap:8px;margin-top:12px}
+  .tab {padding:8px 12px;border-radius:999px;background:#fff;border:1px solid #eef5fb;cursor:pointer;color:var(--muted);font-weight:600}
+  .tab.active { background:linear-gradient(90deg,#fdf7ef,#fff7ed); border-color:rgba(86,176,240,0.12); color:var(--accent) }
+
+  .animal-list {margin-top:12px;display:flex;flex-direction:column;gap:10px;max-height:560px;overflow:auto;padding-right:6px}
+  .animal-item {display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px;border:1px solid #f0f5fb;background:linear-gradient(180deg,#fff,#fbfeff);transition:transform .12s}
+  .animal-item:hover{transform:translateY(-4px)}
+  .avatar {width:56px;height:56px;border-radius:10px;background:#f1f7fb;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent);flex-shrink:0}
+  .item-body {flex:1}
+  .item-title {font-weight:700;margin:0}
+  .item-sub {color:var(--muted);font-size:13px;margin-top:6px}
+  .status {font-weight:700;padding:6px 12px;border-radius:999px;font-size:13px;white-space:nowrap}
+
+  .status.ok {background:rgba(34,197,94,0.08);color:var(--green);border:1px solid rgba(34,197,94,0.08)}
+  .status.warn {background:rgba(245,158,11,0.08);color:var(--orange);border:1px solid rgba(245,158,11,0.08)}
+  .status.crit {background:rgba(239,68,68,0.08);color:var(--red);border:1px solid rgba(239,68,68,0.08)}
+
+  .panel-right .chart-card {height:320px}
+  .chart-area{background:#0b1220;border-radius:12px;padding:12px;color:white;box-shadow:0 8px 30px rgba(15,23,36,0.12)}
+  .chart-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+
+  .alert-list{display:flex;flex-direction:column;gap:10px}
+  .alert-item{padding:12px;border-radius:10px;background:linear-gradient(90deg,#fff7f7,#fff);border:1px solid rgba(242,92,92,0.06);display:flex;justify-content:space-between;align-items:center}
+
+  /* README card */
+  .readme {white-space:pre-wrap;font-size:14px;line-height:1.35}
+
+  @media (max-width:1000px){
+    .app{grid-template-columns:1fr; padding:12px}
+    .layout-2col{grid-template-columns:1fr}
+    .stats{grid-template-columns: repeat(2,1fr)}
+  }
+  .animal-list::-webkit-scrollbar{width:8px}
+  .animal-list::-webkit-scrollbar-thumb{background:rgba(15,23,36,0.06);border-radius:6px}
+  .icon {width:40px;height:40px;display:inline-block}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">VV</div>
+      <div>
+        <div style="font-weight:700">Vidya Vikas</div>
+        <div style="font-size:12px;color:var(--muted)">Build-A-Thon 2025</div>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Main navigation">
+      <button class="active" data-section="dashboard">Dashboard</button>
+      <button data-section="animals">Animals</button>
+      <button data-section="reports">Reports</button>
+      <button data-section="alerts">Alerts</button>
+    </nav>
+
+    <div style="margin-top:auto;font-size:13px;color:var(--muted)">
+      <div style="margin-bottom:8px">Logged as: <strong>Team Lead</strong></div>
+      <div style="font-size:12px">VIDYA VIKAS INSTITUTE</div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <div class="topbar">
+      <div>
+        <h2 style="margin:0 0 6px 0">Livestock Health — Dashboard</h2>
+        <div class="muted">Upload CSV, inspect history, and view alerts</div>
+      </div>
+
+      <div class="search-upload">
+        <label class="upload-btn" title="Upload CSV">
+          <input class="upload-input" id="csvFileInput" type="file" accept=".csv" />
+          Upload CSV
+        </label>
+
+        <button id="downloadSampleBtn" class="small-btn" title="Download sample CSV">Download Sample CSV</button>
+        <button id="exportBtn" class="small-btn" title="Export stored data as CSV">Export CSV</button>
+        <button id="clearDataBtn" class="small-btn" title="Clear local data">Clear Data</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="card">
+        <div class="stat-title">Total Animals</div>
+        <div class="stat-value" id="statTotal">0</div>
+        <div class="muted" id="statUpdated">—</div>
+      </div>
+
+      <div class="card">
+        <div class="stat-title">Healthy</div>
+        <div class="stat-value" id="statHealthy">0</div>
+        <div class="muted">Temp ≤ 39 & Activity ≥ 50 & Feed ≥ 50</div>
+      </div>
+
+      <div class="card">
+        <div class="stat-title">Needs Attention</div>
+        <div class="stat-value" id="statWarn">0</div>
+        <div class="muted">Any single rule triggered</div>
+      </div>
+
+      <div class="card">
+        <div class="stat-title">Critical Alerts</div>
+        <div class="stat-value" id="statCrit">0</div>
+        <div class="muted">Temp > 40 or multi-rule</div>
+      </div>
+    </section>
+
+    <div class="layout-2col">
+
+      <!-- Left -->
+      <div class="card panel-left">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-weight:700">Animals</div>
+            <div class="muted" style="font-size:13px">Latest readings (click item to view history)</div>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center">
+            <select id="typeFilter" style="padding:8px 12px;border-radius:8px;border:1px solid #eef5fb">
+              <option value="">All Types</option>
+              <option value="Cow">Cow</option>
+              <option value="Sheep">Sheep</option>
+              <option value="Chicken">Chicken</option>
+              <option value="Horse">Horse</option>
+              <option value="Buffalo">Buffalo</option>
+              <option value="Goat">Goat</option>
+            </select>
+            <div class="muted" style="font-size:13px"><small>Filter</small></div>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Filter tabs" style="margin-top:12px">
+          <div class="tab active" data-filter="all">All</div>
+          <div class="tab" data-filter="healthy">Healthy</div>
+          <div class="tab" data-filter="attention">Attention</div>
+          <div class="tab" data-filter="critical">Critical</div>
+        </div>
+
+        <div class="animal-list" id="animalList" aria-live="polite" style="margin-top:12px">
+          <!-- items injected here -->
+        </div>
+      </div>
+
+      <!-- Right -->
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="card panel-right">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <div>
+              <div style="font-weight:700">Trends & History</div>
+              <div class="muted">Select an animal to view time series</div>
+            </div>
+            <div>
+              <select id="animalSelect" style="padding:8px 12px;border-radius:8px;border:1px solid #eef5fb">
+                <option value="">— Select Animal —</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-area">
+              <div class="chart-top">
+                <div style="font-weight:700">Temperature / Activity / Feed</div>
+                <div class="muted">Dark theme chart</div>
+              </div>
+              <canvas id="historyChart" style="width:100%;height:240px;"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div style="font-weight:700">Alerts</div>
+            <div class="muted">Recent urgent items</div>
+          </div>
+
+          <div class="alert-list" id="alertsList">
+            <!-- alerts here -->
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:8px">README (Copy to PPT)</div>
+          <div class="readme" id="readmeText">
+            Title: Livestock Health Monitor — Build-A-Thon Demo
+            Team: QWERTY
+
+            Synopsis:
+            A lightweight frontend prototype that accepts CSV sensor data, visualizes animal health, and generates alerts for early intervention. Supports multiple uploads, local history, and export.
+
+            How to demo:
+            1. Click "Download Sample CSV" to get sample data.
+            2. Click "Upload CSV" and choose the file — dashboard will update.
+            3. Click any animal to view its historical chart; view alerts on the right.
+            4. Export current dataset using "Export CSV".
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+</div>
+
+<script>
+/* ---------------------------
+   Embedded SVG icons (simple)
+   --------------------------- */
+const ICONS = {
+  Cow: `<svg viewBox="0 0 64 64" class="icon" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="18" rx="8" ry="8" width="52" height="34" fill="#fff"/><path d="M20 18c2-6 8-8 8-8s6 2 8 8" fill="#fff"/><circle cx="22" cy="34" r="5" fill="#56b0f0"/><circle cx="42" cy="34" r="5" fill="#56b0f0"/></svg>`,
+  Sheep:`<svg viewBox="0 0 64 64" class="icon" xmlns="http://www.w3.org/2000/svg"><circle cx="32" cy="26" r="14" fill="#fff"/><ellipse cx="32" cy="38" rx="20" ry="12" fill="#fff"/><circle cx="24" cy="28" r="4" fill="#56b0f0"/><circle cx="40" cy="28" r="4" fill="#56b0f0"/></svg>`,
+  Chicken:`<svg viewBox="0 0 64 64" class="icon" xmlns="http://www.w3.org/2000/svg"><path d="M10 40c8-14 28-14 36-2 6 8-4 18-12 16-8-2-18-10-24-14z" fill="#fff"/><circle cx="28" cy="30" r="4" fill="#56b0f0"/></svg>`,
+  Horse:`<svg viewBox="0 0 64 64" class="icon" xmlns="http://www.w3.org/2000/svg"><path d="M10 40c8-14 28-14 36-2 6 8 0 18-8 16-8-2-12-8-20-10-6-2-10-6-8-4z" fill="#fff"/><circle cx="36" cy="28" r="4" fill="#56b0f0"/></svg>`,
+  Buffalo:`<svg viewBox="0 0 64 64" class="icon" xmlns="http://www.w3.org/2000/svg"><ellipse cx="32" cy="30" rx="20" ry="12" fill="#fff"/><path d="M12 26c6-6 14-6 20-4 8 2 12 6 12 6" fill="#fff"/><circle cx="22" cy="30" r="4" fill="#56b0f0"/></svg>`,
+  Goat:`<svg viewBox="0 0 64 64" class="icon" xmlns="http://www.w3.org/2000/svg"><path d="M12 36c8-12 28-12 36-2 0 0-4 12-14 12-8 0-18-6-22-10z" fill="#fff"/><circle cx="26" cy="30" r="4" fill="#56b0f0"/></svg>`
+};
+
+/* ---------------------------
+   Data model & storage
+   --------------------------- */
+const VALID_TYPES = ["Cow","Sheep","Chicken","Horse","Buffalo","Goat"];
+const STORAGE_KEY = 'livestock_monitor_data_final';
+
+/*
+historyData structure:
+{
+  "Cow-01": { type: "Cow", records: [ {ts:'iso', temp:38.7, activity:80, feed:85}, ... ] },
+}
+*/
+let historyData = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+
+/* ---------------------------
+   Helpers
+   --------------------------- */
+function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(historyData)); }
+function nowISO(){ return new Date().toISOString(); }
+
+function evaluateStatus(rec){
+  const t = rec.temp, a = rec.activity, f = rec.feed;
+  let triggers = 0;
+  if (t > 39) triggers++;
+  if (a < 50) triggers++;
+  if (f < 50) triggers++;
+  if (t > 40 || triggers >= 2) return 'crit';
+  if (triggers === 1) return 'warn';
+  return 'ok';
+}
+
+/* ---------------------------
+   Render functions
+   --------------------------- */
+function getLatestPerId(){
+  const latest = {};
+  for (const id in historyData){
+    const obj = historyData[id];
+    if (!obj.records || obj.records.length===0) continue;
+    const rec = obj.records[obj.records.length-1];
+    latest[id] = { id, type: obj.type, ...rec };
+  }
+  return latest;
+}
+
+function renderStats(){
+  const latest = getLatestPerId();
+  let total = 0, ok=0, warn=0, crit=0;
+  for (const id in latest){
+    total++;
+    const s = evaluateStatus(latest[id]);
+    if (s==='ok') ok++;
+    else if (s==='warn') warn++;
+    else if (s==='crit') crit++;
+  }
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statHealthy').textContent = ok;
+  document.getElementById('statWarn').textContent = warn;
+  document.getElementById('statCrit').textContent = crit;
+  document.getElementById('statUpdated').textContent = total ? 'Updated: ' + new Date().toLocaleString() : '—';
+}
+
+function renderAnimalList(){
+  const container = document.getElementById('animalList');
+  container.innerHTML = '';
+  const latest = getLatestPerId();
+  const typeFilter = document.getElementById('typeFilter').value;
+  const activeTab = document.querySelector('.tab.active').dataset.filter;
+
+  const arr = Object.values(latest).sort((a,b)=> a.type.localeCompare(b.type) || a.id.localeCompare(b.id));
+
+  for (const item of arr){
+    if (typeFilter && item.type !== typeFilter) continue;
+    const status = evaluateStatus(item);
+    if (activeTab === 'healthy' && status !== 'ok') continue;
+    if (activeTab === 'attention' && status !== 'warn') continue;
+    if (activeTab === 'critical' && status !== 'crit') continue;
+
+    const el = document.createElement('div');
+    el.className = 'animal-item';
+    if (status==='crit') el.style.border = '1px solid rgba(239,68,68,0.12)';
+    if (status==='warn') el.style.border = '1px solid rgba(245,158,11,0.08)';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.innerHTML = ICONS[item.type] || item.type[0];
+
+    const body = document.createElement('div');
+    body.className = 'item-body';
+    const title = document.createElement('div');
+    title.className = 'item-title';
+    title.textContent = `${item.type} — ${item.id}`;
+    const sub = document.createElement('div');
+    sub.className = 'item-sub';
+    sub.innerHTML = `Temp: <strong>${item.temp.toFixed(1)}°C</strong> • Activity: <strong>${item.activity}%</strong> • Feed: <strong>${item.feed}%</strong>`;
+
+    const statusSpan = document.createElement('div');
+    statusSpan.className = 'status ' + (status==='ok'?'ok':(status==='warn'?'warn':'crit'));
+    statusSpan.textContent = status==='ok' ? 'Healthy' : (status==='warn' ? 'Needs Attention' : 'Critical');
+
+    el.appendChild(avatar);
+    body.appendChild(title);
+    body.appendChild(sub);
+    el.appendChild(body);
+    el.appendChild(statusSpan);
+
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', ()=> {
+      document.getElementById('animalSelect').value = item.id;
+      renderChartFor(item.id);
+      window.scrollTo({top:0,behavior:'smooth'});
+    });
+
+    container.appendChild(el);
+  }
+}
+
+function renderAnimalSelect(){
+  const sel = document.getElementById('animalSelect');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— Select Animal —</option>';
+  const latest = getLatestPerId();
+  for (const id of Object.keys(latest).sort()){
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = `${latest[id].type} — ${id}`;
+    sel.appendChild(opt);
+  }
+  if (historyData[prev]) sel.value = prev;
+}
+
+/* Alerts */
+function renderAlerts(){
+  const alerts = [];
+  const latest = getLatestPerId();
+  for (const id in latest){
+    const item = latest[id];
+    const status = evaluateStatus(item);
+    if (status === 'crit') {
+      alerts.push({id, type:item.type, text: `${item.type} ${id}: Critical — temp ${item.temp.toFixed(1)}°C, activity ${item.activity}%, feed ${item.feed}%`, ts:item.ts});
+    } else if (status === 'warn'){
+      alerts.push({id, type:item.type, text: `${item.type} ${id}: Needs attention — temp ${item.temp.toFixed(1)}°C, activity ${item.activity}%, feed ${item.feed}%`, ts:item.ts});
+    }
+  }
+  alerts.sort((a,b)=> (b.ts||'').localeCompare(a.ts||''));
+  const list = document.getElementById('alertsList');
+  list.innerHTML = '';
+  if (alerts.length === 0){
+    const p = document.createElement('div'); p.className='muted'; p.textContent = 'No alerts currently';
+    list.appendChild(p);
+    return;
+  }
+  alerts.slice(0,8).forEach(al => {
+    const div = document.createElement('div');
+    div.className = 'alert-item';
+    div.innerHTML = `<div><strong>${al.type} ${al.id}</strong><div style="font-size:13px;color:var(--muted)">${al.text}</div></div><small class="muted">${new Date(al.ts).toLocaleString()}</small>`;
+    list.appendChild(div);
+  });
+}
+
+/* ---------------------------
+   Chart.js setup
+   --------------------------- */
+const ctx = document.getElementById('historyChart').getContext('2d');
+const historyChart = new Chart(ctx, {
+  type:'line',
+  data:{ labels:[], datasets:[] },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{labels:{color:'#e6eef7'}} },
+    scales:{
+      x:{ type:'time', time:{ tooltipFormat:'ll HH:mm' }, ticks:{ color:'#c9d6e3' } },
+      y:{ ticks:{ color:'#c9d6e3' } }
+    }
+  }
+});
+
+function renderChartFor(id){
+  if (!id || !historyData[id]) {
+    historyChart.data.labels = [];
+    historyChart.data.datasets = [];
+    historyChart.update();
+    return;
+  }
+  const recs = historyData[id].records.slice().sort((a,b)=> new Date(a.ts)-new Date(b.ts));
+  const labels = recs.map(r=> r.ts);
+  historyChart.data.labels = labels;
+  historyChart.data.datasets = [
+    { label:'Temperature (°C)', data: recs.map(r=> r.temp), borderColor:'#ff6384', backgroundColor:'rgba(255,99,132,0.12)', tension:0.25 },
+    { label:'Activity (%)', data: recs.map(r=> r.activity), borderColor:'#36a2eb', backgroundColor:'rgba(54,162,235,0.10)', tension:0.25 },
+    { label:'Feed (%)', data: recs.map(r=> r.feed), borderColor:'#4bc0c0', backgroundColor:'rgba(75,192,192,0.10)', tension:0.25 }
+  ];
+  historyChart.update();
+}
+
+/* ---------------------------
+   CSV download / export helpers
+   --------------------------- */
+function createSampleCSV() {
+  // Multiple readings per animal
+  return `type,id,temperature,activity,feed
+Cow,Cow-01,38.7,80,85
+Cow,Cow-01,39.2,75,82
+Cow,Cow-02,38.5,78,90
+Cow,Cow-02,39.8,50,65
+Sheep,Sheep-01,39.0,72,78
+Sheep,Sheep-01,41.3,48,55
+Chicken,Ch-01,40.8,65,60
+Chicken,Ch-01,42.3,40,45
+Buffalo,Buf-01,38.3,80,88
+Horse,H-01,37.9,85,92
+Goat,Goat-01,40.5,50,65
+`;
+}
+
+function downloadText(filename, text) {
+  const blob = new Blob([text], {type: 'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/* Export current dataset: convert historyData -> CSV rows */
+function exportCurrentDataCSV(){
+  const rows = [`type,id,temperature,activity,feed,ts`];
+  for (const id in historyData){
+    const obj = historyData[id];
+    for (const rec of obj.records){
+      rows.push(`${obj.type},${id},${rec.temp},${rec.activity},${rec.feed},${rec.ts}`);
+    }
+  }
+  return rows.join('\n');
+}
+
+/* ---------------------------
+   CSV Upload handling (PapaParse)
+   --------------------------- */
+document.getElementById('csvFileInput').addEventListener('change', (e)=>{
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  Papa.parse(file, {
+    header:true, skipEmptyLines:true,
+    complete: function(results){
+      const time = nowISO();
+      let added=0, skipped=0;
+      results.data.forEach(row=>{
+        const type = (row.type || '').trim();
+        const id = (row.id || '').trim();
+        const temp = parseFloat(row.temperature);
+        const activity = parseFloat(row.activity);
+        const feed = parseFloat(row.feed);
+        if (!type || !id || isNaN(temp) || isNaN(activity) || isNaN(feed)) { skipped++; return; }
+        if (!VALID_TYPES.includes(type)){ skipped++; return; }
+        if (!historyData[id]) historyData[id] = { type, records: [] };
+        historyData[id].records.push({ ts: time, temp, activity, feed });
+        added++;
+      });
+      saveData();
+      alert(`CSV processed — added ${added} rows, skipped ${skipped} invalid/unsupported rows.`);
+      updateAll();
+      // reset input
+      e.target.value = '';
+    },
+    error: function(err){ alert('CSV parse error: ' + err.message); }
+  });
+});
+
+/* Buttons: download sample / export / clear */
+document.getElementById('downloadSampleBtn').addEventListener('click', ()=>{
+  downloadText('animals_sample.csv', createSampleCSV());
+});
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  const csv = exportCurrentDataCSV();
+  downloadText('exported_animals.csv', csv);
+});
+document.getElementById('clearDataBtn').addEventListener('click', ()=>{
+  if (!confirm('Clear all stored data?')) return;
+  historyData = {};
+  saveData();
+  updateAll();
+});
+
+/* Tabs and filters */
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    renderAnimalList();
+    renderAlerts();
+  });
+});
+document.getElementById('typeFilter').addEventListener('change', ()=>{
+  renderAnimalList();
+  renderAlerts();
+});
+
+/* animal select change */
+document.getElementById('animalSelect').addEventListener('change',(e)=>{
+  renderChartFor(e.target.value);
+});
+
+/* ---------------------------
+   Boot / initial render
+   --------------------------- */
+function updateAll(){
+  renderStats();
+  renderAnimalList();
+  renderAnimalSelect();
+  renderAlerts();
+  const sel = document.getElementById('animalSelect').value;
+  if (sel) renderChartFor(sel);
+  else { historyChart.data.labels = []; historyChart.data.datasets = []; historyChart.update(); }
+}
+updateAll();
+
+/* If empty, populate with sample data for immediate demo */
+if (Object.keys(historyData).length === 0){
+  const sampleText = createSampleCSV();
+  const lines = sampleText.trim().split('\n').slice(1); // skip header
+  const t = nowISO();
+  for (const line of lines){
+    const [type, id, temp, activity, feed] = line.split(',');
+    if (!historyData[id]) historyData[id] = { type, records: [] };
+    historyData[id].records.push({ ts: t, temp: parseFloat(temp), activity: parseFloat(activity), feed: parseFloat(feed) });
+  }
+  saveData();
+  updateAll();
+}
+
+/* END */
+</script>
+
+</body>
+</html>

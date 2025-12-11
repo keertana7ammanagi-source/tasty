@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Livestock Health Monitor (CSV Upload)</title>
+
+  <!-- Google Font (optional) -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- PapaParse CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: #f5f7fa;
+      margin: 0;
+      padding: 0;
+    }
+    .navbar {
+      background: #2b6cb0;
+      color: #fff;
+      padding: 15px 25px;
+      font-size: 22px;
+      font-weight: 600;
+    }
+    .container {
+      padding: 20px;
+    }
+    .section-title {
+      font-size: 22px;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    table th, table td {
+      padding: 12px;
+      border: 1px solid #ddd;
+      text-align: center;
+    }
+    table th {
+      background: #e2e8f0;
+    }
+    .alert-box {
+      padding: 12px;
+      background: #fed7d7;
+      border-left: 5px solid #c53030;
+      margin-top: 10px;
+      display: none;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="navbar">Livestock Health Monitoring Dashboard</div>
+  <div class="container">
+
+    <!-- CSV Upload -->
+    <div class="card">
+      <div class="section-title">Upload Sensor Data (CSV)</div>
+      <input type="file" id="csvFileInput" accept=".csv" />
+    </div>
+
+    <!-- ALERT BOX -->
+    <div id="alertBox" class="alert-box"></div>
+
+    <!-- ANIMAL TABLE -->
+    <div class="card">
+      <div class="section-title">Animal Health Overview</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Animal ID</th>
+            <th>Temperature (°C)</th>
+            <th>Activity (%)</th>
+            <th>Feed Intake (%)</th>
+            <th>Health Status</th>
+          </tr>
+        </thead>
+        <tbody id="animalTable"></tbody>
+      </table>
+    </div>
+
+    <!-- TEMPERATURE TREND CHART -->
+    <div class="card">
+      <div class="section-title">Temperature Trend (for first animal)</div>
+      <canvas id="tempChart" height="120"></canvas>
+    </div>
+
+  </div>
+
+  <script>
+    let animals = [];
+
+    document.getElementById('csvFileInput').addEventListener('change', event => {
+      const file = event.target.files[0];
+      if (!file) {
+        alert("Please upload a CSV file.");
+        return;
+      }
+
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          // Expect CSV columns: id, temperature, activity, feed
+          animals = results.data.map(row => ({
+            id: row.id,
+            temp: parseFloat(row.temperature),
+            activity: parseFloat(row.activity),
+            feed: parseFloat(row.feed)
+          }));
+          updateDashboard();
+        },
+        error: function(err) {
+          alert("Error parsing CSV: " + err.message);
+        }
+      });
+    });
+
+    function updateDashboard() {
+      loadTable();
+      checkAlerts();
+      updateChart();
+    }
+
+    function loadTable() {
+      const table = document.getElementById("animalTable");
+      table.innerHTML = "";
+
+      animals.forEach(a => {
+        const status = (a.temp > 39 || a.activity < 50 || a.feed < 50) ? "⚠️ At Risk" : "✅ Healthy";
+
+        table.innerHTML += `
+          <tr>
+            <td>${a.id}</td>
+            <td>${a.temp.toFixed(1)}</td>
+            <td>${a.activity}</td>
+            <td>${a.feed}</td>
+            <td>${status}</td>
+          </tr>
+        `;
+      });
+    }
+
+    function checkAlerts() {
+      const alertBox = document.getElementById("alertBox");
+      const alerts = [];
+
+      animals.forEach(a => {
+        if (a.temp > 39) alerts.push(`${a.id}: High temperature detected!`);
+        if (a.activity < 50) alerts.push(`${a.id}: Low activity detected!`);
+        if (a.feed < 50) alerts.push(`${a.id}: Low feed intake detected!`);
+      });
+
+      if (alerts.length > 0) {
+        alertBox.style.display = "block";
+        alertBox.innerHTML = alerts.join("<br>");
+      } else {
+        alertBox.style.display = "none";
+      }
+    }
+
+    // Chart.js setup
+    const ctx = document.getElementById("tempChart").getContext("2d");
+    let tempChart = new Chart(ctx, {
+      type: "line",
+      data: { labels: [], datasets: [] },
+      options: {
+        scales: {
+          y: { beginAtZero: false }
+        }
+      }
+    });
+
+    function updateChart() {
+      if (animals.length === 0) {
+        tempChart.data.labels = [];
+        tempChart.data.datasets = [];
+        tempChart.update();
+        return;
+      }
+
+      // For simplicity: chart showing temperatures of all animals
+      tempChart.data.labels = animals.map(a => a.id);
+      tempChart.data.datasets = [{
+        label: "Temperature (°C)",
+        data: animals.map(a => a.temp),
+        borderColor: 'rgb(75, 192, 192)',
+        backgroundColor: 'rgba(75, 192, 192, 0.2)'
+      }];
+      tempChart.update();
+    }
+
+  </script>
+</body>
+</html>

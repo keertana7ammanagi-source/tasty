@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Livestock Health Monitor — History & CSV Upload</title>
+
+  <!-- Google Font (optional) -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- PapaParse CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: #f5f7fa;
+      margin: 0;
+      padding: 0;
+    }
+    .navbar {
+      background: #2b6cb0;
+      color: #fff;
+      padding: 15px 25px;
+      font-size: 22px;
+      font-weight: 600;
+    }
+    .container {
+      padding: 20px;
+    }
+    .section-title {
+      font-size: 22px;
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    table th, table td {
+      padding: 12px;
+      border: 1px solid #ddd;
+      text-align: center;
+    }
+    table th {
+      background: #e2e8f0;
+    }
+    .alert-box {
+      padding: 12px;
+      background: #fed7d7;
+      border-left: 5px solid #c53030;
+      margin-top: 10px;
+      display: none;
+      border-radius: 8px;
+    }
+    .controls {
+      margin-top: 10px;
+    }
+    .controls > * {
+      margin-right: 10px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="navbar">Livestock Health Monitoring Dashboard</div>
+  <div class="container">
+
+    <!-- CSV Upload & Controls -->
+    <div class="card">
+      <div class="section-title">Upload Sensor Data (CSV)</div>
+      <input type="file" id="csvFileInput" accept=".csv" />
+      <div class="controls">
+        <button id="clearDataBtn">Clear All Data</button>
+      </div>
+    </div>
+
+    <!-- ALERT BOX -->
+    <div id="alertBox" class="alert-box"></div>
+
+    <!-- ANIMAL TABLE -->
+    <div class="card">
+      <div class="section-title">Animal Latest Data Overview</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Animal ID</th>
+            <th>Temperature (°C)</th>
+            <th>Activity (%)</th>
+            <th>Feed Intake (%)</th>
+            <th>Health Status</th>
+          </tr>
+        </thead>
+        <tbody id="animalTable"></tbody>
+      </table>
+    </div>
+
+    <!-- HISTORY CHARTS -->
+    <div class="card">
+      <div class="section-title">Select Animal to View History</div>
+      <select id="animalSelect">
+        <option value="">-- Select Animal --</option>
+      </select>
+
+      <div style="margin-top: 20px;">
+        <canvas id="historyChart" height="200"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Key in localStorage
+    const STORAGE_KEY = 'livestock_monitor_data';
+
+    // Load stored history or initialize
+    let historyData = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    // Structure:
+    // { "Cow-01": [ {ts: 169..., temp: 38.5, activity: 70, feed: 80}, {...}, ... ], 
+    //   "Goat-02": [ {...}, ... ] }
+
+    // On CSV upload
+    document.getElementById('csvFileInput').addEventListener('change', event => {
+      const file = event.target.files[0];
+      if (!file) {
+        alert("Please upload a CSV file.");
+        return;
+      }
+
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          const now = new Date().toISOString();
+          results.data.forEach(row => {
+            const id = row.id;
+            const temp = parseFloat(row.temperature);
+            const activity = parseFloat(row.activity);
+            const feed = parseFloat(row.feed);
+            if (!id || isNaN(temp) || isNaN(activity) || isNaN(feed)) {
+              // invalid row, skip
+              return;
+            }
+
+            if (!historyData[id]) historyData[id] = [];
+            historyData[id].push({ ts: now, temp, activity, feed });
+          });
+
+          // Save back to localStorage
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(historyData));
+          updateDashboard();
+        },
+        error: function(err) {
+          alert("Error parsing CSV: " + err.message);
+        }
+      });
+    });
+
+    // Clear data button
+    document.getElementById('clearDataBtn').addEventListener('click', () => {
+      if (confirm("Are you sure you want to clear all data?")) {
+        historyData = {};
+        localStorage.removeItem(STORAGE_KEY);
+        updateDashboard();
+      }
+    });
+
+    function updateDashboard() {
+      renderTable();
+      renderAnimalSelect();
+      renderAlerts();
+      renderChart(); // clear or update depending on select
+    }
+
+    function getLatestData() {
+      const latest = {};
+      for (let id in historyData) {
+        const arr = historyData[id];
+        if (arr.length > 0) {
+          latest[id] = arr[arr.length - 1];
+        }
+      }
+      return latest;
+    }
+
+    function renderTable() {
+      const table = document.getElementById("animalTable");
+      table.innerHTML = "";
+      const latest = getLatestData();
+
+      for (let id in latest) {
+        const a = latest[id];
+        const status = (a.temp > 39 || a.activity < 50 || a.feed < 50) ? "⚠️ At Risk" : "✅ Healthy";
+
+        table.innerHTML += `
+          <tr>
+            <td>${id}</td>
+            <td>${a.temp.toFixed(1)}</td>
+            <td>${a.activity}</td>
+            <td>${a.feed}</td>
+            <td>${status}</td>
+          </tr>
+        `;
+      }
+    }
+
+    function renderAnimalSelect() {
+      const sel = document.getElementById("animalSelect");
+      const current = sel.value;
+      sel.innerHTML = `<option value="">-- Select Animal --</option>`;
+      for (let id in historyData) {
+        sel.innerHTML += `<option value="${id}">${id}</option>`;
+      }
+      if (historyData[current]) {
+        sel.value = current;
+      } else {
+        sel.value = "";
+      }
+    }
+
+    document.getElementById('animalSelect').addEventListener('change', () => {
+      renderChart();
+    });
+
+    function renderAlerts() {
+      const alertBox = document.getElementById("alertBox");
+      const alerts = [];
+      const latest = getLatestData();
+
+      for (let id in latest) {
+        const a = latest[id];
+        if (a.temp > 39) alerts.push(`${id}: High temperature detected!`);
+        if (a.activity < 50) alerts.push(`${id}: Low activity detected!`);
+        if (a.feed < 50) alerts.push(`${id}: Low feed intake detected!`);
+      }
+
+      if (alerts.length > 0) {
+        alertBox.style.display = "block";
+        alertBox.innerHTML = alerts.join("<br>");
+      } else {
+        alertBox.style.display = "none";
+      }
+    }
+
+    // Chart.js setup
+    const ctx = document.getElementById("historyChart").getContext("2d");
+    let historyChart = new Chart(ctx, {
+      type: "line",
+      data: { labels: [], datasets: [] },
+      options: {
+        scales: {
+          x: { type: 'time', time: { parser: 'isoDateTime', tooltipFormat: 'll HH:mm', unit: 'day' } },
+          y: { beginAtZero: false }
+        },
+        plugins: {
+          legend: { display: true }
+        }
+      }
+    });
+
+    function renderChart() {
+      const sel = document.getElementById("animalSelect");
+      const id = sel.value;
+      if (!id || !historyData[id] || historyData[id].length === 0) {
+        historyChart.data.labels = [];
+        historyChart.data.datasets = [];
+        historyChart.update();
+        return;
+      }
+
+      const data = historyData[id];
+      // Sort by timestamp
+      data.sort((a, b) => new Date(a.ts) - new Date(b.ts));
+
+      const labels = data.map(d => d.ts);
+      const temps = data.map(d => d.temp);
+      const activity = data.map(d => d.activity);
+      const feed = data.map(d => d.feed);
+
+      historyChart.data.labels = labels;
+      historyChart.data.datasets = [
+        {
+          label: 'Temperature (°C)',
+          data: temps,
+          borderColor: 'rgb(255, 99, 132)',
+          backgroundColor: 'rgba(255, 99, 132, 0.2)',
+          tension: 0.3
+        },
+        {
+          label: 'Activity (%)',
+          data: activity,
+          borderColor: 'rgb(54, 162, 235)',
+          backgroundColor: 'rgba(54, 162, 235, 0.2)',
+          tension: 0.3
+        },
+        {
+          label: 'Feed Intake (%)',
+          data: feed,
+          borderColor: 'rgb(75, 192, 192)',
+          backgroundColor: 'rgba(75, 192, 192, 0.2)',
+          tension: 0.3
+        }
+      ];
+      historyChart.update();
+    }
+
+    // Initial render
+    updateDashboard();
+
+  </script>
+</body>
+</html>
+
